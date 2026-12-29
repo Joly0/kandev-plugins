@@ -1,0 +1,53 @@
+# Start page
+
+Gives kandev a simple first page:
+
+- **Start**: a text box to describe a task, plus two lists, one of tasks
+  waiting for you (question, plan, decision, stopped) and one of tasks
+  working right now
+- **Decision page**: what you asked for, the result or the plan, and buttons
+  to act on it. Questions and stopped tasks open the chat instead.
+
+The pictures use the [Berry](../../themes/berry) theme. It works with any other.
+
+| Start | Decision |
+|---|---|
+| ![Start, dark](../../docs/start-dark.png) | ![Decision, dark](../../docs/start-decision.png) |
+
+On a phone:
+
+<img src="../../docs/start-phone.png" width="300" alt="Start on a phone, dark">
+
+## The decision page
+
+- **Approve** moves the card one step on. Your workflow does the rest: the
+  button says "commit and push" if the next step is of type work.
+- **Ask for changes** moves it back to the building step with your text.
+- **Try it** appears only if the repository has a dev script. It presses
+  kandev's own preview button, which starts the script and opens the browser
+  panel.
+
+Opening kandev lands on Start. The board stays at Home, so a reload keeps
+working.
+
+The text box needs a coordinator in the workspace. Without one you can only
+read the lists.
+
+## What your workflow needs
+
+- a step of type approval, where the card waits for you
+- a next step of type work, whose agent commits and pushes
+- the last message of the step before the approval is shown as the result.
+  Ask the reviewer agent for a short summary there.
+
+Tip: in kandev 0.111.0 a step that starts by reusing a sleeping session may
+finish without moving on. Set the Build, Review and push steps to start a
+new session.
+
+## Limits
+
+- Written for kandev 0.111.0.
+- Uses kandev's own web API and WebSocket, which are not a documented plugin
+  interface and can change.
+- The lists refresh every 5 seconds, not live.
+- A dev script must print its address for the preview to open.

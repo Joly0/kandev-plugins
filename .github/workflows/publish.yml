@@ -31,6 +31,7 @@ jobs:
           cache-dependency-path: .kandev/apps/backend/go.sum
       - run: pip install --quiet pyyaml==6.0.3
       - run: python3 scripts/check.py
+      - run: node --test tests/*.test.js
       - run: python3 scripts/build.py .kandev https://joly0.github.io/kandev-plugins
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.ref == 'refs/heads/main'
