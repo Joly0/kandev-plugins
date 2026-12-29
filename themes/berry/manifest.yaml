@@ -1,0 +1,21 @@
+id: joly0-berry
+api_version: 2
+version: 1.0.0
+display_name: Berry
+description: Friendly light and dark colours with clearly separated sidebar, panels and cards.
+author: Joly0
+repo_url: https://github.com/Joly0/kandev-plugins
+categories: [theme]
+distribution:
+  schema_version: 1
+  kind: theme
+  license: MIT
+themes:
+  - key: light
+    label: Berry light
+    base: light
+    path: themes/light.json
+  - key: dark
+    label: Berry dark
+    base: dark
+    path: themes/dark.json

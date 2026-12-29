@@ -1,0 +1,39 @@
+/* Board layout for kandev: things a theme package cannot set.
+   Uses the theme's colours, so it works with any theme. */
+
+/* Tinted sidebar, and New Task as the obvious first button. */
+:root { --page: var(--background); }
+[data-testid="app-sidebar"] { background: var(--sidebar) !important; }
+[data-testid="task-sidebar"] { background: transparent !important; }
+[data-testid="sidebar-node-new-task"] :is(button, a):not([data-testid^="sidebar-quick-"], [data-testid="sidebar-labelled-utilities"] *) { background: var(--primary) !important; color: var(--primary-foreground) !important; font-weight: 600; }
+
+/* Each workflow is one visible block with its name on the left. */
+[data-testid^="workflow-lane-"] {
+  margin: 0 12px 16px; padding: 6px 8px 10px; border: 1px solid var(--border); border-radius: 14px;
+  --background: color-mix(in srgb, var(--sidebar) 45%, var(--page)); background: var(--background);
+}
+[data-testid="swimlane-header"] { grid-template-columns: auto auto 1fr !important; }
+[data-testid="swimlane-header"] > :nth-child(2), [data-testid="swimlane-header"] > :nth-child(2) * { font-size: 15px; font-weight: 700; }
+
+/* Columns are panels instead of dotted lines, and only as tall as needed. */
+[data-testid="desktop-kanban-lane-grid"] { display: flex !important; width: 100cqw !important; min-width: 0 !important; flex: none !important; gap: 8px; }
+/* Empty steps shrink, so all steps of a workflow fit on the screen. */
+[data-testid="desktop-kanban-scroll-window"] > * { width: 100cqw !important; min-width: 0 !important; }
+[data-testid="desktop-kanban-lane-grid"] > * { flex: 1 1 110px; min-width: 110px !important; }
+[data-testid="desktop-kanban-lane-grid"] > :has([data-testid^="task-card-"]) { flex: 3 1 250px; min-width: 230px !important; }
+[data-testid="desktop-kanban-lane-grid"] > * > * > [data-testid^="kanban-column-"] {
+  min-height: 110px !important; border: 1px solid color-mix(in srgb, var(--border) 60%, transparent) !important;
+  border-radius: 10px; background: color-mix(in srgb, var(--sidebar) 70%, var(--page));
+}
+
+/* Cards stand out from their column. */
+[data-testid^="task-card-"]:not([data-testid="task-card-title"]) {
+  background: var(--card) !important; border: 1px solid var(--border) !important; border-radius: 10px !important;
+  box-shadow: 0 1px 3px rgb(0 0 0 / .18);
+}
+[data-testid^="task-card-"]:not([data-testid="task-card-title"]):hover { border-color: var(--primary) !important; }
+
+/* Red steps wait for you ("Your OK", "Your look"): highlighted once a card is in them. */
+[data-testid="desktop-kanban-lane-grid"] > * > * > [data-testid^="kanban-column-"]:has(.bg-red-500):has([data-testid^="task-card-"]) {
+  background: color-mix(in srgb, var(--primary) 16%, var(--page)); border-color: var(--primary) !important;
+}

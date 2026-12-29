@@ -1,0 +1,51 @@
+# Checks and packs everything; on main it also publishes the packages and
+# index.json to GitHub Pages, where kandev reads them.
+name: publish
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: publish-${{ github.ref }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: kdlbs/kandev
+          ref: 0a73c8bf962e66c107537f44cb6af7090ceceae5 # v0.111.0, raise together with the kandev server
+          path: .kandev
+          sparse-checkout: |
+            apps/backend
+            pluginsdk
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .kandev/apps/backend/go.mod
+          cache-dependency-path: .kandev/apps/backend/go.sum
+      - run: pip install --quiet pyyaml==6.0.3
+      - run: python3 scripts/check.py
+      - run: python3 scripts/build.py .kandev https://joly0.github.io/kandev-plugins
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: site
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

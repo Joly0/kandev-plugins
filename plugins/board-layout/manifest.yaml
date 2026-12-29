@@ -1,0 +1,17 @@
+id: joly0-board-layout
+api_version: 2
+version: 1.0.0
+display_name: Board layout
+description: Makes the board easier to read. Workflows and columns become visible panels, empty columns shrink so all steps fit, and columns waiting for you light up.
+author: Joly0
+repo_url: https://github.com/Joly0/kandev-plugins
+categories: [tools]
+# The version the stylesheet was tested with.
+min_kandev_version: 0.111.0
+runtime:
+  type: binary
+  executables:
+    linux-amd64: server/plugin-linux-amd64
+ui:
+  bundle: /ui/bundle.js
+  styles: [/ui/board.css]
