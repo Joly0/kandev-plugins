@@ -18,6 +18,17 @@ On a phone:
 
 <img src="../../docs/start-phone.png" width="300" alt="Start on a phone, dark">
 
+## The sidebar
+
+The plugin adds Start, Board, Coordinator chat and More, and shows in words
+where each task is ("Needs you", the step it is in, "Done"). It also hides the
+Quick Chat and Quick terminal buttons, which are now under More.
+
+To get the short menu in the picture, hide the entries you do not need in
+Settings > Preferences > Layouts > Sidebar. They stay reachable under More. For
+the plain task list, set the view to no grouping, show the repository and turn
+the change counts off.
+
 ## The decision page
 
 - **Approve** moves the card one step on. Your workflow does the rest: the
@@ -27,8 +38,8 @@ On a phone:
   kandev's own preview button, which starts the script and opens the browser
   panel.
 
-Opening kandev lands on Start. The board stays at Home, so a reload keeps
-working.
+Opening kandev lands on Start. The board has its own entry, and reloading
+it stays on the board.
 
 The text box needs a coordinator in the workspace. Without one you can only
 read the lists.

@@ -1,6 +1,6 @@
 id: joly0-start
 api_version: 2
-version: 1.0.0
+version: 1.1.0
 display_name: Start page
 description: A calm start page with one box to type into, what waits for you and what is running, plus a page that explains each decision before you approve it.
 author: Joly0

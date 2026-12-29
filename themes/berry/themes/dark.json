@@ -4,16 +4,16 @@
   "ui": {
     "background": "#15161d",
     "foreground": "#eef0f8",
-    "card": "#30344a",
-    "popover": "#30344a",
-    "muted": "#2b2f42",
-    "secondary": "#2b2f42",
+    "card": "#232636",
+    "popover": "#232636",
+    "muted": "#262a3b",
+    "secondary": "#262a3b",
     "accent": "#4a3148",
-    "border": "#474d68",
-    "input": "#474d68",
+    "border": "#3b4159",
+    "input": "#3b4159",
     "primary": "#ff7a9c",
     "ring": "#ff7a9c",
-    "sidebar": "#232636",
+    "sidebar": "#1b1d28",
     "success": "#4cd08a",
     "warning": "#ffb547",
     "destructive": "#ff6b6b",
@@ -29,7 +29,7 @@
     "sidebar-primary-foreground": "#1a1016",
     "sidebar-accent": "#4a3148",
     "sidebar-accent-foreground": "#ffd3df",
-    "sidebar-border": "#474d68",
+    "sidebar-border": "#3b4159",
     "sidebar-ring": "#ff7a9c"
   }
 }

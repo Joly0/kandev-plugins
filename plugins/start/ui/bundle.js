@@ -23,8 +23,16 @@
     return { next: steps[at + 1], back: steps.slice(0, Math.max(at, 0)).findLast((s) => s.stage_type === "work" && !isPlan(s)) };
   }
 
+  // One or two words for a row in the sidebar, and the colour they get.
+  function label(task, steps) {
+    const kind = classify(task, steps), step = steps.find((s) => s.id === task.workflow_step_id);
+    if (kind === "working") return [step.name, "info"];
+    if (kind) return ["Needs you", "warning"];
+    return task.state === "COMPLETED" || (step && step === steps.at(-1)) ? ["Done", "success"] : ["Not started", "muted-foreground"];
+  }
+
   if (typeof module !== "undefined") {
-    module.exports = { classify, targets };
+    module.exports = { classify, targets, label };
     return;
   }
 
@@ -85,6 +93,96 @@
         return Object.fromEntries(workflows.map((w, i) => [w.id, (all[i].steps ?? []).sort((a, b) => a.position - b.position)]));
       }
 
+      // One poll feeds the start page and every sidebar row.
+      let feed = { data: null, error: "" }, fixed = null, timer;
+      const readers = new Set();
+      async function refresh() {
+        const { workspace } = feed;
+        if (document.hidden || !workspace) return;
+        const base = `/api/v1/workspaces/${enc(workspace)}`;
+        let next;
+        try {
+          if (!fixed || Date.now() - fixed.at > 60000) {
+            const [steps, repos, bosses] = await Promise.all([loadSteps(workspace), api(`${base}/repositories`), api(`${base}/coordinators`).catch(() => ({}))]);
+            fixed = { at: Date.now(), workspace, steps, repos: repos.repositories ?? [], coordinator: bosses.coordinators?.[0] };
+          }
+          next = { workspace, data: { ...fixed, tasks: await loadTasks(workspace) }, error: "" };
+        } catch (e) { next = { ...feed, error: `Could not load your tasks: ${e.message}` }; }
+        if (feed.workspace !== workspace) return;
+        feed = next;
+        readers.forEach((draw) => draw({}));
+      }
+      function useFeed(workspace) {
+        const [, draw] = useState({});
+        useEffect(() => {
+          readers.add(draw);
+          if (workspace && feed.workspace !== workspace) {
+            feed = { workspace, data: null, error: "" };
+            fixed = null;
+            refresh();
+          }
+          if (readers.size === 1) {
+            timer = setInterval(refresh, 5000);
+            document.addEventListener("visibilitychange", refresh);
+          }
+          return () => {
+            readers.delete(draw);
+            if (readers.size) return;
+            clearInterval(timer);
+            document.removeEventListener("visibilitychange", refresh);
+          };
+        }, [workspace]);
+        return feed.workspace === workspace ? feed : { data: null, error: "" };
+      }
+
+      function RowStatus({ slotProps }) {
+        const { data } = useFeed(slotProps.workspaceId);
+        const task = slotProps.surface === "sidebar" && data?.tasks.find((t) => t.id === slotProps.taskId);
+        if (!task) return null;
+        const [word, colour] = label(task, data.steps[task.workflow_id] ?? []);
+        return h("span", { className: "js-status", style: { color: `var(--${colour})` } }, word);
+      }
+
+      // Opens the coordinator's conversation, which kandev creates on first use.
+      function Coordinator() {
+        const workspace = useWorkspace();
+        const { data, error } = useFeed(workspace);
+        const [problem, setProblem] = useState("");
+        const boss = data?.coordinator?.id;
+        useEffect(() => {
+          if (boss) openChat(workspace, boss).then((c) => host.navigate(chat(c.task_id), { replace: true }), (e) => setProblem(e.message));
+        }, [workspace, boss]);
+        const missing = data && !boss ? "This workspace has no coordinator yet. You can create one in the settings." : "";
+        return h("main", { className: "js-page" }, h("p", { className: "js-quiet" }, problem || error || missing || "Opening the chat..."));
+      }
+      // Everything a slim sidebar leaves out. The two buttons press kandev's own, which open a panel and have no address.
+      function More() {
+        const ws = enc(useWorkspace() ?? "");
+        const [problem, setProblem] = useState("");
+        const links = [
+          ["Inbox", "Questions and problems from all tasks", "/needs-you-inbox"],
+          ["Coordinators", "Settings, goals and proposals of your coordinators", `/workspaces/${ws}/coordinator`],
+          ["Automations", "Tasks that start on a schedule or an event", "/automations"],
+          ["Canvases", "Pages and drawings made by agents", `/settings/workspaces/${ws}/canvases`],
+          ["GitHub", "Pull requests and issues", "/github"],
+          ["Usage", "Numbers about your tasks and agents", "/stats"],
+          ["Choose what the sidebar shows", "kandev's own setting", "/settings/preferences/layouts?tab=sidebar"],
+        ].map(([name, info, path]) => [name, info, () => host.navigate(path)]);
+        // The phone has no sidebar, there kandev's own menu offers these two.
+        const press = (id) => () => {
+          const button = document.querySelector(`[data-testid="${id}"]`);
+          if (button) button.click();
+          else setProblem("Open the sidebar first, then try again.");
+        };
+        if (matchMedia("(min-width: 768px)").matches) links.push(
+          ["Quick chat", "Ask something without a task", press("sidebar-quick-chat-shortcut")],
+          ["Quick terminal", "A command line inside kandev", press("sidebar-quick-terminal-shortcut")]);
+        return h("main", { className: "js-page js-left" }, h("ul", null, links.map(([name, info, run]) =>
+          h("li", { key: name }, h("button", { type: "button", className: "js-card js-link", onClick: run }, h("span", { className: "js-title" }, name), h("small", null, info))))), h(Problem, { error: problem }));
+      }
+
+      const openChat = (workspace, id) => api(`/api/v1/workspaces/${enc(workspace)}/coordinators/${enc(id)}/conversation`, {});
+
       // Bold, code and lists are all these summaries use.
       function inline(text) {
         return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((part, i) =>
@@ -122,32 +220,11 @@
 
       function Start() {
         const workspace = useWorkspace();
-        const [data, setData] = useState(null);
+        const { data, error: loadError } = useFeed(workspace);
         const [error, setError] = useState("");
         const [text, setText] = useState("");
         const [project, setProject] = useState("");
         const [sending, setSending] = useState(false);
-
-        useEffect(() => {
-          if (!workspace) return;
-          let live = true, fixed;
-          setData(null);
-          const load = async () => {
-            if (document.hidden) return;
-            try {
-              const base = `/api/v1/workspaces/${enc(workspace)}`;
-              fixed ??= await Promise.all([loadSteps(workspace), api(`${base}/repositories`), api(`${base}/coordinators`).catch(() => ({}))]);
-              const tasks = await loadTasks(workspace);
-              if (!live) return;
-              setData({ tasks, steps: fixed[0], repos: fixed[1].repositories ?? [], coordinator: fixed[2].coordinators?.[0] });
-              setError("");
-            } catch (e) { if (live) setError(`Could not load your tasks: ${e.message}`); }
-          };
-          load();
-          const timer = setInterval(load, 5000);
-          document.addEventListener("visibilitychange", load);
-          return () => { live = false; clearInterval(timer); document.removeEventListener("visibilitychange", load); };
-        }, [workspace]);
 
         const boss = data?.coordinator;
         async function send() {
@@ -155,7 +232,7 @@
           setSending(true);
           setError("");
           try {
-            const c = await api(`/api/v1/workspaces/${enc(workspace)}/coordinators/${enc(boss.id)}/conversation`, {});
+            const c = await openChat(workspace, boss.id);
             await say(c.task_id, c.session_id, project ? `Project: ${project}\n\n${text.trim()}` : text.trim());
             host.navigate(chat(c.task_id));
           } catch (e) { setError(`Not sent: ${e.message}`); setSending(false); }
@@ -166,13 +243,13 @@
           const steps = data.steps[t.workflow_id] ?? [];
           return { t, kind: classify(t, steps), step: steps.find((s) => s.id === t.workflow_step_id) };
         }).filter((c) => c.kind);
-        const row = ({ t, kind, step }) => {
+        const row = ({ t, kind, step }, i) => {
           const light = kind === "decide" && targets(t, data.steps[t.workflow_id]).next?.stage_type !== "work";
           const [info, label] = light ? ["Finished. Have a look and close it.", "Look at it"] : TEXT[kind] ?? [`${step.name}${t.primary_agent_name ? `, ${t.primary_agent_name}` : ""}`, "Watch"];
           const page = kind === "decide" || kind === "plan" ? `/start/task?id=${enc(t.id)}` : chat(t.id);
           return h("li", { key: t.id, className: "js-card js-row" },
             h("div", null, h("small", null, repo(t)), h("span", { className: "js-title" }, t.title), h("small", null, info)),
-            h(Button, { main: kind !== "working", onClick: () => host.navigate(page), "aria-label": `${label}: ${t.title}` }, label));
+            h(Button, { main: kind !== "working" && i === 0, onClick: () => host.navigate(page), "aria-label": `${label}: ${t.title}` }, label));
         };
         const waiting = cards.filter((c) => c.kind !== "working"), working = cards.filter((c) => c.kind === "working");
 
@@ -188,9 +265,9 @@
               h("select", { value: project, "aria-label": "Project", onChange: (e) => setProject(e.target.value) },
                 h("option", { value: "" }, "Project: choose for me"),
                 (data?.repos ?? []).map((r) => h("option", { key: r.id, value: r.name }, r.name))),
-              h("small", null, boss ? `${boss.name} decides who does it` : data ? "Create a coordinator in the settings first" : ""),
-              h(Button, { main: true, type: "submit", onClick: undefined, disabled: !text.trim() || !boss || sending }, sending ? "Sending..." : "Send"))),
-          h(Problem, { error }),
+              data && h("span", { className: "js-pill" }, boss ? `${boss.name} decides who does it` : "Create a coordinator in the settings first"),
+              h("button", { type: "submit", className: "js-send", "aria-label": "Send", title: "Send (Ctrl+Enter)", disabled: !text.trim() || !boss || sending }, "↑"))),
+          h(Problem, { error: error || loadError }),
           data && h("section", null, h("h2", null, "Waiting for you"),
             waiting.length ? h("ul", null, waiting.map(row)) : h("p", { className: "js-quiet" }, "Nothing. You are up to date.")),
           working.length > 0 && h("section", null, h("h2", null, "Working now"), h("ul", null, working.map(row))));
@@ -286,11 +363,29 @@
 
       registry.registerRoute("/start", Start, { topbar: { title: "Start" } });
       registry.registerRoute("/start/task", Decision, { topbar: { title: "Your decision", backHref: "/start", backLabel: "Start" } });
+      registry.registerRoute("/start/coordinator", Coordinator, { topbar: { title: "Coordinator chat" } });
       registry.registerNavItem({ id: "start", label: "Start", path: "/start", icon: "rocket" });
+      registry.registerNavItem({ id: "board", label: "Board", path: "/?home=overview", icon: "checklist" });
+      registry.registerNavItem({ id: "coordinator", label: "Coordinator chat", path: "/start/coordinator", icon: "message" });
+      registry.registerRoute("/start/more", More, { topbar: { title: "More" } });
+      registry.registerNavItem({ id: "more", label: "More", path: "/start/more", icon: "puzzle" });
+      registry.registerComponent("task-row-metadata", RowStatus);
 
-      // kandev cannot open a plugin page first. Only a fresh visit goes to Start,
-      // so the board stays reachable at "/" and survives a reload.
-      if (location.pathname === "/" && !location.search && performance.getEntriesByType("navigation")[0]?.type === "navigate") host.navigate("/start", { replace: true });
+      // kandev cannot open a plugin page first, and until this file is loaded it does not
+      // know these pages: it shows its last used task view instead. So go where the visit
+      // was meant to go. Only a fresh visit to "/" becomes Start, a reload keeps the board.
+      const visit = performance.getEntriesByType("navigation")[0];
+      if (!visit || performance.now() > 20000) return; // installed or updated while kandev is open
+      const asked = new URL(visit.name);
+      const wanted = asked.pathname === "/" && !asked.search && visit.type === "navigate" ? "/start" : asked.pathname + asked.search;
+      if (!/^\/start(\/|\?|$)/.test(wanted)) return;
+      const correct = () => { if (["/", "/tasks"].includes(location.pathname)) host.navigate(wanted, { replace: true }); };
+      correct();
+      // kandev's jump to the task view can come after this. Stop as soon as the user does something.
+      const watch = setInterval(correct, 100);
+      const stop = () => clearInterval(watch);
+      setTimeout(stop, 4000);
+      for (const event of ["pointerdown", "keydown"]) addEventListener(event, stop, { once: true, capture: true });
     },
   });
 })();

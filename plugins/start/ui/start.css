@@ -14,13 +14,17 @@
 .js-row small, .js-title { display: block; }
 .js-title { font-weight: 500; overflow-wrap: anywhere; }
 .js-line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
-.js-ask .js-btn { margin-left: auto; }
+.js-ask { padding: 16px 18px; border-radius: 16px; }
+.js-send { margin-left: auto; width: 34px; height: 34px; border-radius: 50%; background: var(--primary); color: var(--primary-foreground); font-weight: 700; cursor: pointer; }
+.js-send:disabled { opacity: .5; cursor: default; }
+.js-send:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .js-page textarea { width: 100%; resize: vertical; background: transparent; border: 0; outline: 0; font: inherit; color: inherit; }
 .js-ask:focus-within { border-color: var(--primary); }
 .js-call textarea { margin-top: 16px; border: 1px solid var(--border); border-radius: 10px; padding: 8px 11px; background: var(--background); }
 .js-call textarea:focus { border-color: var(--primary); }
 .js-page textarea::placeholder { color: var(--muted-foreground); }
-.js-page select { background: var(--card); color: var(--foreground); border: 1px solid var(--border); border-radius: 9px; padding: 5px 9px; font-size: 13.5px; max-width: 100%; }
+.js-page select, .js-pill { background: var(--card); color: var(--muted-foreground); border: 1px solid var(--border); border-radius: 9px; padding: 4px 11px; font-size: 13.5px; max-width: 100%; }
+.js-page select { appearance: none; cursor: pointer; }
 .js-btn { border: 1px solid var(--border); border-radius: 9px; padding: 7px 14px; font-weight: 600; font-size: 14px; white-space: nowrap; cursor: pointer; }
 .js-btn:hover { border-color: var(--primary); }
 .js-btn:focus-visible, .js-page select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -38,3 +42,18 @@
 .js-page summary { cursor: pointer; color: var(--muted-foreground); font-size: 13.5px; }
 .js-error { color: var(--destructive); margin: 12px 0 0; }
 @media (max-width: 600px) { .js-page { padding: 24px 14px; } .js-page h1 { font-size: 23px; } .js-row { flex-wrap: wrap; } .js-row > div { flex-basis: 100%; } }
+
+/* kandev's own sidebar, made quieter. Its entries are chosen in kandev's settings, not here. */
+[data-testid="app-sidebar"] [data-testid="sidebar-task-item"] > svg:first-child { display: none; }
+[data-testid="app-sidebar"] :is([data-testid="tasks-view-picker"], [data-testid="sidebar-filter-gear"]) { opacity: 0; }
+[data-testid="app-sidebar"]:is(:hover, :focus-within) :is([data-testid="tasks-view-picker"], [data-testid="sidebar-filter-gear"]) { opacity: 1; }
+[data-testid="app-sidebar"] [data-testid="sidebar-labelled-utilities"] { display: none; } /* on the page "More" */
+.js-status { font-size: 12px; white-space: nowrap; }
+/* A task row: project and status on one line, the title below. */
+[data-testid="app-sidebar"] div:has(> [data-testid="task-row-metadata"] > .js-status) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 8px; }
+[data-testid="app-sidebar"] div:has(> [data-testid="task-row-metadata"] > .js-status) > :first-child { grid-area: 2 / 1 / 3 / 3; }
+[data-testid="app-sidebar"] div:has(> .js-status) { grid-area: 1 / 2; }
+[data-testid="app-sidebar"] div:has(> .js-status) + * { grid-area: 1 / 1; }
+[data-testid="app-sidebar"] [data-testid="sidebar-task-repository"] { font-size: 12px; color: var(--muted-foreground) !important; }
+.js-link { width: 100%; text-align: left; cursor: pointer; }
+.js-link:hover, .js-link:focus-visible { border-color: var(--primary); outline: 0; }
