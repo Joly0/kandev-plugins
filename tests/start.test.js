@@ -44,5 +44,16 @@ test("the plugin starts in a browser and registers its pages", () => {
   const registry = { registerRoute: (p) => pages.push(p), registerNavItem() {}, registerComponent() {} };
   const window = { registerKandevPlugin: (id, plugin) => plugin.initialize(registry, { React: {} }) };
   new Function("window", "module", "performance", code)(window, undefined, { getEntriesByType: () => [], now: () => 0 });
-  assert.deepEqual(pages, ["/start", "/start/task", "/start/coordinator", "/start/more"]);
+  assert.deepEqual(pages, ["/start", "/start/task", "/start/coordinator", "/projects", "/projects/one", "/more"]);
+});
+
+test("a project board has one set of columns, a project finds its own coordinator", () => {
+  const { column, bossOf, mainBoss } = require("../plugins/start/ui/bundle.js");
+  const steps = [{ id: "a", name: "Backlog" }, { id: "b", name: "Build", stage_type: "work" }, { id: "r", name: "Second look", stage_type: "review" }, { id: "n", name: "Needs you", stage_type: "approval" }, { id: "d", name: "Done" }];
+  const at = (workflow_step_id, primary_session_state) => column({ workflow_step_id, primary_session_state }, steps);
+  assert.deepEqual([at("a"), at("b", "RUNNING"), at("r", "RUNNING"), at("n", "IDLE"), at("d"), column({}, [])], ["Not started", "Working", "In review", "Needs you", "Done", "Not started"]);
+  const repos = [{ name: "app" }, { name: "site" }], all = [{ name: "app" }, { name: "Main" }];
+  assert.equal(mainBoss(all, repos).name, "Main");
+  assert.equal(bossOf(all, repos[0]).name, "app");
+  assert.equal(bossOf(all, repos[1]), undefined);
 });

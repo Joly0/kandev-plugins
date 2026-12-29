@@ -31,8 +31,21 @@
     return task.state === "COMPLETED" || (step && step === steps.at(-1)) ? ["Done", "success"] : ["Not started", "muted-foreground"];
   }
 
+  // The column a card has on a project's board, whatever its workflow is.
+  const COLUMNS = ["Not started", "Working", "In review", "Needs you", "Done"];
+  function column(task, steps) {
+    const word = label(task, steps)[0];
+    if (COLUMNS.includes(word)) return word;
+    return steps.find((s) => s.id === task.workflow_step_id).stage_type === "review" ? "In review" : "Working";
+  }
+
+  // A project's own coordinator has the project's name. The first other one is for everything.
+  // shortcut: renaming it in kandev cuts the link, until kandev can tie a coordinator to a repository.
+  const bossOf = (bosses, repo) => bosses.find((b) => b.name === repo.name);
+  const mainBoss = (bosses, repos) => bosses.find((b) => !repos.some((r) => r.name === b.name));
+
   if (typeof module !== "undefined") {
-    module.exports = { classify, targets, label };
+    module.exports = { classify, targets, label, column, bossOf, mainBoss };
     return;
   }
 
@@ -70,6 +83,7 @@
     initialize(registry, host) {
       const { createElement: h, useState, useEffect, useCallback } = host.React;
       const enc = encodeURIComponent;
+      const HIDE_PANELS = '[data-testid="task-right-panels-toggle"][aria-expanded="true"]';
       const chat = (id) => `/t/${enc(id)}`;
 
       function useWorkspace() {
@@ -104,7 +118,7 @@
         try {
           if (!fixed || Date.now() - fixed.at > 60000) {
             const [steps, repos, bosses] = await Promise.all([loadSteps(workspace), api(`${base}/repositories`), api(`${base}/coordinators`).catch(() => ({}))]);
-            fixed = { at: Date.now(), workspace, steps, repos: repos.repositories ?? [], coordinator: bosses.coordinators?.[0] };
+            fixed = { at: Date.now(), workspace, steps, repos: repos.repositories ?? [], bosses: bosses.coordinators ?? [], coordinator: mainBoss(bosses.coordinators ?? [], repos.repositories ?? []) };
           }
           next = { workspace, data: { ...fixed, tasks: await loadTasks(workspace) }, error: "" };
         } catch (e) { next = { ...feed, error: `Could not load your tasks: ${e.message}` }; }
@@ -150,7 +164,7 @@
         const [problem, setProblem] = useState("");
         const boss = data?.coordinator?.id;
         useEffect(() => {
-          if (boss) openChat(workspace, boss).then((c) => host.navigate(chat(c.task_id), { replace: true }), (e) => setProblem(e.message));
+          if (boss) enter(workspace, boss).catch((e) => setProblem(e.message));
         }, [workspace, boss]);
         const missing = data && !boss ? "This workspace has no coordinator yet. You can create one in the settings." : "";
         return h("main", { className: "js-page" }, h("p", { className: "js-quiet" }, problem || error || missing || "Opening the chat..."));
@@ -181,7 +195,115 @@
           h("li", { key: name }, h("button", { type: "button", className: "js-card js-link", onClick: run }, h("span", { className: "js-title" }, name), h("small", null, info))))), h(Problem, { error: problem }));
       }
 
-      const openChat = (workspace, id) => api(`/api/v1/workspaces/${enc(workspace)}/coordinators/${enc(id)}/conversation`, {});
+      const openChat = async (workspace, id) => {
+        const c = await api(`/api/v1/workspaces/${enc(workspace)}/coordinators/${enc(id)}/conversation`, {});
+        fixed = null; // the conversation may be new, the switch above the chat needs to know it
+        refresh();
+        return c;
+      };
+
+      // Presses one of kandev's own buttons as soon as the task page shows it.
+      function pressOn(taskId, selector) {
+        const until = Date.now() + 10000;
+        const timer = setInterval(() => {
+          const button = document.querySelector(selector);
+          if (button && location.pathname === chat(taskId)) button.click();
+          if (button || Date.now() > until) clearInterval(timer);
+        }, 300);
+      }
+
+      // A coordinator has no files of its own, so the chat gets the full width.
+      async function enter(workspace, id) {
+        const c = await openChat(workspace, id);
+        host.navigate(chat(c.task_id), { replace: true });
+        pressOn(c.task_id, HIDE_PANELS);
+      }
+
+      const projectPage = (repo, view) => `/projects/one?id=${enc(repo.id)}${view ? `&view=${view}` : ""}`;
+      const tasksOf = (data, repo) => data.tasks.filter((t) => t.repositories?.[0]?.repository_id === repo.id);
+      function summary(data, tasks) {
+        const count = (...names) => tasks.filter((t) => names.includes(column(t, data.steps[t.workflow_id] ?? []))).length;
+        const needs = count("Needs you"), works = count("Working", "In review");
+        return { needs, works, text: [needs && `${needs} ${needs === 1 ? "needs" : "need"} you`, works && `${works} working`].filter(Boolean).join(", ") || "Quiet" };
+      }
+
+      const Switch = ({ view, onChat, onBoard }) => h("div", { className: "js-switch", role: "group", "aria-label": "View" },
+        h("button", { type: "button", "aria-pressed": view === "chat", onClick: onChat }, "Chat"),
+        h("button", { type: "button", "aria-pressed": view === "board", onClick: onBoard }, "Board"));
+
+      // Sits in the top bar of kandev's own chat page, for coordinator chats only.
+      function ChatBar({ slotProps }) {
+        const { data } = useFeed(slotProps.workspaceId);
+        const boss = data?.bosses.find((b) => b.conversation_task_id && b.conversation_task_id === slotProps.taskId);
+        if (!boss) return null;
+        const repo = data.repos.find((r) => r.name === boss.name);
+        return h("div", { className: "js-bar" },
+          h("span", { className: "js-quiet" }, summary(data, repo ? tasksOf(data, repo) : data.tasks).text),
+          h(Switch, { view: "chat", onBoard: () => host.navigate(repo ? projectPage(repo, "board") : "/?home=overview") }));
+      }
+
+      function Projects() {
+        const workspace = useWorkspace();
+        const { data, error } = useFeed(workspace);
+        const rows = (data?.repos ?? []).map((repo) => ({ repo, ...summary(data, tasksOf(data, repo)) }))
+          .sort((a, b) => b.needs - a.needs || b.works - a.works || a.repo.name.localeCompare(b.repo.name));
+        return h("main", { className: "js-page js-left" }, h(Problem, { error }),
+          !data && !error && h("p", { className: "js-quiet" }, "Loading..."),
+          h("ul", null, rows.map(({ repo, needs, works, text }) => h("li", { key: repo.id },
+            h("button", { type: "button", className: "js-card js-link js-row", onClick: () => host.navigate(projectPage(repo)) },
+              h("span", { className: "js-title" }, repo.name),
+              h("span", { className: "js-status", style: { color: `var(--${needs ? "warning" : works ? "info" : "muted-foreground"})` } }, text))))));
+      }
+
+      function Project() {
+        const workspace = useWorkspace();
+        const { data, error: loadError } = useFeed(workspace);
+        const [error, setError] = useState("");
+        const [busy, setBusy] = useState(false);
+        const query = new URLSearchParams(location.search);
+        const board = query.get("view") === "board";
+        const repo = data?.repos.find((r) => r.id === query.get("id"));
+        const boss = repo && bossOf(data.bosses, repo);
+        useEffect(() => {
+          if (!board && boss) enter(workspace, boss.id).catch((e) => setError(e.message));
+        }, [workspace, board, boss?.id]);
+
+        async function create() {
+          setBusy(true);
+          setError("");
+          try {
+            const like = data.coordinator;
+            // Ask kandev again: another tab may have created it.
+            const { coordinators } = await api(`/api/v1/workspaces/${enc(workspace)}/coordinators`);
+            const own = bossOf(coordinators ?? [], repo) ?? await api(`/api/v1/workspaces/${enc(workspace)}/coordinators`, {
+              name: repo.name, agent_profile_id: like.agent_profile_id, executor_profile_id: like.executor_profile_id,
+              task_agent_profile_id: like.task_agent_profile_id, task_executor_profile_id: like.task_executor_profile_id,
+              context: `${like.context}\n\nThis chat is only about the project "${repo.name}". Create tasks only in that repository and ignore the tasks of other projects. This comes before anything above.` });
+            await enter(workspace, own.id);
+          } catch (e) { setError(`The chat was not opened: ${e.message}`); setBusy(false); }
+        }
+
+        if (!repo) return h("main", { className: "js-page" }, h("p", { className: "js-quiet" }, loadError || (data ? "This project is not in the current workspace." : "Loading...")));
+        const tasks = tasksOf(data, repo);
+        const head = h("div", { className: "js-head" }, h("h1", null, repo.name), h("span", { className: "js-quiet" }, summary(data, tasks).text),
+          h(Switch, { view: board ? "board" : "chat", onChat: () => host.navigate(projectPage(repo)), onBoard: () => host.navigate(projectPage(repo, "board")) }));
+        if (!board) return h("main", { className: "js-page js-left" }, head, h(Problem, { error: error || loadError }),
+          boss ? !error && h("p", { className: "js-quiet" }, "Opening the chat...")
+          : !data.coordinator ? h("p", { className: "js-quiet" }, "Create a coordinator in the settings first. Projects copy its settings.")
+          : h("section", { className: "js-card" }, h("h3", null, "This project has no chat yet"),
+              h("p", null, `It gets its own coordinator, with the same settings as ${data.coordinator.name}. It plans with you and proposes tasks for this project only.`),
+              h("div", { className: "js-line" }, h(Button, { main: true, disabled: busy, onClick: create }, busy ? "Starting..." : "Start the chat"))));
+        const cards = tasks.map((t) => ({ t, steps: data.steps[t.workflow_id] ?? [] })).map(({ t, steps }) => ({ t, kind: classify(t, steps), at: column(t, steps), step: steps.find((s) => s.id === t.workflow_step_id) }));
+        return h("main", { className: "js-page js-left js-wide" }, head, h(Problem, { error: loadError }),
+          h("div", { className: "js-board" }, COLUMNS.map((name) => {
+            const own = cards.filter((c) => c.at === name);
+            return h("section", { key: name, "aria-label": name, className: name === "Needs you" && own.length ? "js-column js-now" : "js-column" },
+              h("h2", null, `${name} ${own.length || ""}`),
+              h("ul", null, own.map(({ t, kind, step }) => h("li", { key: t.id },
+                h("button", { type: "button", className: "js-card js-link", onClick: () => host.navigate(taskPage(t, kind)) },
+                  h("span", { className: "js-title" }, t.title), h("small", null, TEXT[kind]?.[1] ?? step?.name))))));
+          })));
+      }
 
       // Bold, code and lists are all these summaries use.
       function inline(text) {
@@ -203,12 +325,7 @@
         const running = (list ?? []).some((p) => p.kind === "dev" && ["starting", "running"].includes(p.status));
         host.navigate(chat(task.id));
         if (running) return;
-        const until = Date.now() + 10000;
-        const timer = setInterval(() => {
-          const button = document.querySelector('[data-testid="dev-server-preview-toggle"]:not(:disabled)');
-          if (button && location.pathname === chat(task.id)) button.click();
-          if (button || Date.now() > until) clearInterval(timer);
-        }, 300);
+        pressOn(task.id, '[data-testid="dev-server-preview-toggle"]:not(:disabled)');
       }
 
       const TEXT = {
@@ -218,6 +335,8 @@
         stopped: ["Stopped before it was finished. The chat says why.", "Open chat"],
       };
 
+      const taskPage = (t, kind) => kind === "decide" || kind === "plan" ? `/start/task?id=${enc(t.id)}` : chat(t.id);
+
       function Start() {
         const workspace = useWorkspace();
         const { data, error: loadError } = useFeed(workspace);
@@ -226,7 +345,8 @@
         const [project, setProject] = useState("");
         const [sending, setSending] = useState(false);
 
-        const boss = data?.coordinator;
+        // A project with its own chat gets the message there.
+        const boss = data && (data.bosses.find((b) => b.name === project) ?? data.coordinator);
         async function send() {
           if (!text.trim() || !boss || sending) return;
           setSending(true);
@@ -246,10 +366,9 @@
         const row = ({ t, kind, step }, i) => {
           const light = kind === "decide" && targets(t, data.steps[t.workflow_id]).next?.stage_type !== "work";
           const [info, label] = light ? ["Finished. Have a look and close it.", "Look at it"] : TEXT[kind] ?? [`${step.name}${t.primary_agent_name ? `, ${t.primary_agent_name}` : ""}`, "Watch"];
-          const page = kind === "decide" || kind === "plan" ? `/start/task?id=${enc(t.id)}` : chat(t.id);
           return h("li", { key: t.id, className: "js-card js-row" },
             h("div", null, h("small", null, repo(t)), h("span", { className: "js-title" }, t.title), h("small", null, info)),
-            h(Button, { main: kind !== "working" && i === 0, onClick: () => host.navigate(page), "aria-label": `${label}: ${t.title}` }, label));
+            h(Button, { main: kind !== "working" && i === 0, onClick: () => host.navigate(taskPage(t, kind)), "aria-label": `${label}: ${t.title}` }, label));
         };
         const waiting = cards.filter((c) => c.kind !== "working"), working = cards.filter((c) => c.kind === "working");
 
@@ -366,9 +485,13 @@
       registry.registerRoute("/start/coordinator", Coordinator, { topbar: { title: "Coordinator chat" } });
       registry.registerNavItem({ id: "start", label: "Start", path: "/start", icon: "rocket" });
       registry.registerNavItem({ id: "board", label: "Board", path: "/?home=overview", icon: "checklist" });
+      registry.registerRoute("/projects", Projects, { topbar: { title: "Projects" } });
+      registry.registerRoute("/projects/one", Project, { topbar: { title: "Project", backHref: "/projects", backLabel: "Projects" } });
+      registry.registerNavItem({ id: "projects", label: "Projects", path: "/projects", icon: "book" });
+      registry.registerComponent("chat-top-bar", ChatBar);
       registry.registerNavItem({ id: "coordinator", label: "Coordinator chat", path: "/start/coordinator", icon: "message" });
-      registry.registerRoute("/start/more", More, { topbar: { title: "More" } });
-      registry.registerNavItem({ id: "more", label: "More", path: "/start/more", icon: "puzzle" });
+      registry.registerRoute("/more", More, { topbar: { title: "More" } });
+      registry.registerNavItem({ id: "more", label: "More", path: "/more", icon: "puzzle" });
       registry.registerComponent("task-row-metadata", RowStatus);
 
       // kandev cannot open a plugin page first, and until this file is loaded it does not
@@ -378,7 +501,7 @@
       if (!visit || performance.now() > 20000) return; // installed or updated while kandev is open
       const asked = new URL(visit.name);
       const wanted = asked.pathname === "/" && !asked.search && visit.type === "navigate" ? "/start" : asked.pathname + asked.search;
-      if (!/^\/start(\/|\?|$)/.test(wanted)) return;
+      if (!/^\/(start|projects|more)(\/|\?|$)/.test(wanted)) return;
       const correct = () => { if (["/", "/tasks"].includes(location.pathname)) host.navigate(wanted, { replace: true }); };
       correct();
       // kandev's jump to the task view can come after this. Stop as soon as the user does something.

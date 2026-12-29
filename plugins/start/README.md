@@ -20,7 +20,7 @@ On a phone:
 
 ## The sidebar
 
-The plugin adds Start, Board, Coordinator chat and More, and shows in words
+The plugin adds Start, Board, Projects, Coordinator chat and More, and shows in words
 where each task is ("Needs you", the step it is in, "Done"). It also hides the
 Quick Chat and Quick terminal buttons, which are now under More.
 
@@ -28,6 +28,19 @@ To get the short menu in the picture, hide the entries you do not need in
 Settings > Preferences > Layouts > Sidebar. They stay reachable under More. For
 the plain task list, set the view to no grouping, show the repository and turn
 the change counts off.
+
+## Projects
+
+Projects lists your repositories and says in words what is going on in each.
+A project opens in its coordinator chat, and a switch at the top right changes
+to a board with only that project's tasks.
+
+![The board of one project](../../docs/project-board.png)
+
+The first time, "Start the chat" creates a coordinator with the project's name
+and the settings of your main coordinator. Keep the name: it is how the plugin
+finds it. Your main coordinator is the first one that is not named after a
+project.
 
 ## The decision page
 
