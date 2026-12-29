@@ -4,8 +4,12 @@ Themes and plugins for [kandev](https://github.com/kdlbs/kandev).
 
 | Package | What it does |
 |---|---|
-| `themes/berry` | Light and dark theme with clearly separated sidebar, panels and cards |
-| `plugins/board-layout` | Turns workflows and columns into visible panels, shrinks empty columns, highlights columns that wait for you (steps with a red dot) |
+| [`themes/berry`](themes/berry) | Light and dark theme with clearly separated sidebar, panels and cards |
+| [`plugins/board-layout`](plugins/board-layout) | Turns workflows and columns into visible panels, shrinks empty columns, highlights columns that wait for you (steps with a red dot) |
+
+| Before | After |
+|---|---|
+| ![Board, dark before](docs/board-dark-before.png) | ![Board, dark after](docs/board-dark-after.png) |
 
 ## Install
 

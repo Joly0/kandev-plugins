@@ -1,8 +1,8 @@
 id: joly0-board-layout
 api_version: 2
-version: 1.0.0
+version: 1.1.0
 display_name: Board layout
-description: Makes the board easier to read. Workflows and columns become visible panels, empty columns shrink so all steps fit, and columns waiting for you light up.
+description: Makes the board easier to read. Workflows and columns become visible panels, empty columns shrink so all steps fit, and columns waiting for you light up. Also makes the Berry theme the default if it is installed.
 author: Joly0
 repo_url: https://github.com/Joly0/kandev-plugins
 categories: [tools]

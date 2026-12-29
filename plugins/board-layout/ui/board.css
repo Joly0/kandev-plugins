@@ -37,3 +37,8 @@
 [data-testid="desktop-kanban-lane-grid"] > * > * > [data-testid^="kanban-column-"]:has(.bg-red-500):has([data-testid^="task-card-"]) {
   background: color-mix(in srgb, var(--primary) 16%, var(--page)); border-color: var(--primary) !important;
 }
+
+/* Phones: no frame around the workflow, so cards get the full width. */
+@media (max-width: 767px) {
+  [data-testid^="workflow-lane-"] { margin: 0; padding: 0; border: 0; border-radius: 0; }
+}
