@@ -23,4 +23,4 @@ for f in pathlib.Path(__file__).parent.parent.glob("themes/*/themes/*.json"):
     for fg, bg in [("foreground" if b == "background" else b + "-foreground", b) for b in PAIRS] + EXTRA:
         if ratio(ui[fg], ui[bg]) < 4.5:
             bad.append(f"{f}: {fg} on {bg} is {ratio(ui[fg], ui[bg]):.1f}")
-sys.exit("\n".join(bad))
+sys.exit("\n".join(bad) or None)
